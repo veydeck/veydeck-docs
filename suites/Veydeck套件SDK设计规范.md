@@ -42,11 +42,11 @@ Agent 只向 `suite.yaml` 的 `runtime.agent.services` 中声明的服务注入 
   "instanceId": "019c...",
   "endpoint": {
     "kind": "unix",
-    "socketPath": "/run/veydeck-agent/agent.sock",
+    "socketPath": "/run/veydeck-agent-socket/agent.sock",
     "baseUrl": "http://localhost"
   },
   "credential": {
-    "tokenPath": "/run/veydeck-agent/token"
+    "tokenPath": "/run/veydeck-agent/access-token"
   },
   "capabilities": ["workloads.manage", "captures.manage", "operation-logs.write"]
 }
@@ -58,6 +58,9 @@ Agent 只向 `suite.yaml` 的 `runtime.agent.services` 中声明的服务注入 
 2. 在构造客户端时要求业务所需 capability，缺少时立即失败。
 3. 从 `tokenPath` 读取 Bearer token，不允许把 token 写入业务配置或日志。
 4. 根据描述选择 UDS 或 mTLS HTTPS，不让业务代码自行拼装 Agent 地址。
+5. 连接失效后丢弃旧连接，后续请求重新建立连接；无幂等保证的操作不得自动重放。
+
+平台以只读目录挂载暴露 socket，Agent 重启时仅重建目录内的 socket。套件不得写死宿主机路径或自行挂载单个 socket 文件。启动等待、通信恢复和卸载保护见 [Agent 与依赖套件生命周期运维手册](../operations/VeydeckAgent与依赖套件生命周期运维手册.md)。
 
 `runtime.images` 是 Agent 保存的 workload 镜像白名单，不属于 Runtime 描述字段。规则包等扩展资产可使用 `platformVersion` 校验自身 `minVeydeckVersion`，但不得据此扩大 Agent 授权。
 

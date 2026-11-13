@@ -116,7 +116,6 @@ vendor.product-name
 ## 5. `suite.yaml` 最小示例
 
 ```yaml
-apiVersion: veydeck.io/v1alpha1
 kind: ComposeSuite
 metadata:
   suiteId: veydeck.example-app
@@ -205,7 +204,7 @@ permissions:
 | `metadata.minVeydeckVersion` | 套件可运行的最低 Veydeck 产品版本。 |
 | Runtime 描述 `schemaVersion` | 套件后端与 Agent Runtime SDK 的 JSON 结构版本。 |
 
-套件作者必须按当前平台契约填写该值，不能使用套件版本、镜像版本或 `apiVersion` 推导。
+套件作者必须按当前平台契约独立填写该值，不能使用套件版本或镜像版本推导。
 
 ### 6.3 `runtime`
 
@@ -332,6 +331,8 @@ runtime:
 13. 需要通过 Compose `--scale` 启动多个副本的服务不得声明 `container_name`。
 14. `runtime.agent.services` 只能列出实际需要 Agent Runtime 的服务，能力遵循最小授权原则。
 15. 动态 workload 使用的镜像必须固定版本并列入 `runtime.images`。
+16. 声明 `runtime.agent` 的套件，其 `compose.yaml` 中所有服务必须显式配置 `restart: "no"`，包括未列入 `runtime.agent.services` 的数据库、缓存等配套服务。Agent 就绪后按持久化运行意图恢复整个项目；平台生成的 override 同时强制该策略。
+17. Agent Runtime 与通信目录由平台注入；套件不得通过短格式绑定挂载不存在的 socket 路径。具体启动、恢复和卸载行为见 [Agent 与依赖套件生命周期运维手册](../operations/VeydeckAgent与依赖套件生命周期运维手册.md)。
 
 推荐标签：
 
@@ -342,7 +343,30 @@ labels:
   veydeck.service.role: web
 ```
 
-最小 Compose 示例：
+### 7.1 重启策略
+
+| 套件类型 | Compose 配置 | 启动与恢复责任 |
+| --- | --- | --- |
+| 声明 `runtime.agent` 的套件 | 整个项目的所有服务均配置 `restart: "no"`。 | Agent 就绪后按持久化启停意图恢复；套件自身进程退出后的恢复也由 Agent 协调。 |
+| 未声明 `runtime.agent` 的独立套件 | 长期运行的服务可配置 `restart: unless-stopped`；一次性任务按需配置 `restart: "no"`。 | Docker 按服务配置执行恢复。 |
+
+依赖 Agent 的套件不得使用 `always`、`unless-stopped` 或 `on-failure`，也不得通过 `deploy.restart_policy` 或自定义启动脚本绕过平台的生命周期管理。`depends_on` 只能表达 Compose 项目内部依赖，不能保证宿主机 Agent 已就绪。
+
+依赖 Agent 的项目应为所有服务添加以下配置；下面是重启策略片段，需合并到各服务的完整定义中：
+
+```yaml
+services:
+  web:
+    restart: "no"
+  database:
+    restart: "no"
+```
+
+`runtime.agent.services` 仍只列出实际需要 Runtime 注入的服务，不应为了控制启动顺序给数据库等服务增加无关授权。Agent 临时中断时已运行容器继续运行，恢复连接和卸载约束见 [Agent 与依赖套件生命周期运维手册](../operations/VeydeckAgent与依赖套件生命周期运维手册.md)。
+
+### 7.2 独立套件的最小 Compose 示例
+
+下面的静态网站示例不调用 Agent Runtime，不声明 `runtime.agent`，因此使用 `unless-stopped`：
 
 ```yaml
 services:
@@ -557,7 +581,8 @@ DATABASE_PASSWORD=
 11. 对外入口服务已接入 `veydeck-suite-network`。
 12. `metadata.minVeydeckVersion` 与使用的 Runtime 能力相匹配。
 13. `runtime.agent.services`、`runtime.agent.capabilities` 和 `runtime.images` 已按最小范围声明。
-14. `compatibility.platformContractVersion` 是当前平台支持的正整数契约版本。
+14. 声明 `runtime.agent` 的套件已为整个 Compose 项目的所有服务显式设置 `restart: "no"`，没有使用其他重启机制绕过平台恢复协调。
+15. `compatibility.platformContractVersion` 是当前平台支持的正整数契约版本。
 
 ## 16. 本地验证流程
 

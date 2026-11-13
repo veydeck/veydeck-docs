@@ -28,6 +28,7 @@ Veydeck 是一个可扩展的分布式 Linux 主机运维平台，用于统一�
 
 ## 套件中心文档
 
+- [Agent 与依赖套件生命周期运维手册](operations/VeydeckAgent与依赖套件生命周期运维手册.md)：启动恢复、通信目录与卸载依赖保护。
 - [Veydeck Compose 套件中心设计规范](suites/VeydeckCompose套件中心设计规范.md)
 - [Veydeck 套件中心多版本管理设计](suites/Veydeck套件中心多版本管理设计.md)：不可变版本包、节点实例绑定、安装任务和版本占用约束。
 
