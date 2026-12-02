@@ -21,7 +21,7 @@
 - 默认主机端口范围。
 - `required` 属性。
 
-DNS 必须同时声明 `dns-tcp` 53/TCP 与 `dns-udp` 53/UDP，默认主机端口均为 1053。SNMP 声明 `main` 161/UDP，其他当前协议声明各自标准容器端口的 `main` TCP 端点。
+DNS 必须同时声明 `dns-tcp` 53/TCP 与 `dns-udp` 53/UDP，默认主机端口均为 1053。SNMP 声明必需的 `main` 161/UDP，其他协议声明各自标准容器端口的必需 `main` TCP 端点。HTTP、SMTP、POP3、IMAP、FTP、LDAP、MQTT、Redis、MongoDB 还声明可选 `tls` TCP 端点；具体端口以 common crate 与规则打包器共同维护的能力目录为准。MySQL 与 PostgreSQL 在 `main` 上升级 TLS，RDP 只提供 X.224 协商。
 
 前端可以把多个同业务端点简化为一个主机端口输入，但提交给套件 API 和 Agent 的端点集合必须完整。TCP 与 UDP 的同数值主机端口是两个不同绑定。
 
@@ -36,6 +36,12 @@ common crate 统一定义协议枚举、行为配置和字段描述。规则库�
 3. 套件 API 导入、创建和部署校验。
 4. 规则库 YAML 审计、ID 分区和端点生成。
 5. 前端编辑、详情和本地化。
+
+官方基础规则每种协议必须且仅有一条，统一命名为 `<协议> 蜜罐服务`，同时提供服务发现与诱捕能力。当前覆盖 19 种协议。CVE 等专项规则保持独立。
+
+Redis 服务身份使用 `server_version`，不接受旧 `banner`；RDP 行为为 `{}`，不接受 `flags/credentials`；SMB 不接受任意 `shares`；LDAP 不接受任意 `entries`。规则不能通过声明字段暗示引擎未实现的认证或漏洞能力。
+
+认证审计统一使用运行时事件 `metadata.authentication`，包含 `sessionId`、`attemptId`、`identity`、`mechanism`、`outcome` 和可空 `material`。材料按实际协议交换记录；摘要、普通运行日志与平台操作日志不携带密码。
 
 任何环节遇到未知协议、未知端点或无法按目标协议归一化的行为时，应拒绝规则或部署，不得静默回退为 HTTP。
 
@@ -61,7 +67,7 @@ common crate 统一定义协议枚举、行为配置和字段描述。规则库�
 - 套件导入后使用 `sim-rule-<id>`。
 - `1_000_000+` 留给套件自定义规则。
 - 导入新包时以事务替换旧包规则；失败必须完整回滚。
-- 运行实例与 workload 生命周期独立于规则包刷新，不得因规则替换成为孤立资源。
+- 运行实例与 workload 生命周期独立于规则包刷新，不得因规则替换成为孤立资源；实例继续使用部署时配置，应用新行为需显式重新部署。
 
 ## 7. 跨仓库变更顺序
 

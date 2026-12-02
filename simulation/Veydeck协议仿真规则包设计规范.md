@@ -13,7 +13,7 @@
 
 ## 2. 规则源文件
 
-规则使用 YAML 保存，核心字段包括数字 ID、中英文名称与描述、分类、协议、默认主机端口、规则版本、引用、标签和 `configYaml` 行为。
+规则使用 YAML 保存，核心字段包括数字 ID、中英文名称与描述、分类、协议、默认主机端口、引用、标签和 `configYaml` 行为。
 
 规则库静态审计至少检查：
 
@@ -22,10 +22,11 @@
 3. 协议行为 schema 和必需字段。
 4. 可执行载荷、私钥等危险或敏感内容。
 5. 默认端口范围和受支持协议集合。
+6. 19 种协议的基础蜜罐规则覆盖，每种协议必须且仅有一条 `honeypot` 基础规则，名称为 `<协议> 蜜罐服务`。
 
 官方规则 ID 使用 `[1, 999_999]`，`1_000_000+` 留给套件内自定义规则。导入后官方 ID 转换为 `sim-rule-<id>`。
 
-新增服务发现协议使用独立的 10,000 ID 分区：MongoDB `330000–339999`、Memcached `340000–349999`、SNMP `510000–519999`、MQTT `520000–529999`、VNC `640000–649999`。首条 honeypot 规则分别使用 `337001`、`347001`、`517001`、`527001` 和 `647001`。
+新增服务发现协议使用独立的 10,000 ID 分区：MongoDB `330000–339999`、Memcached `340000–349999`、SNMP `510000–519999`、MQTT `520000–529999`、VNC `640000–649999`。基础蜜罐规则分别使用 `337001`、`347001`、`517001`、`527001` 和 `647001`。
 
 ## 3. 归档格式
 
@@ -95,15 +96,17 @@ message SimRulePackageProto {
 
 打包器依据协议生成端点：
 
-- 除 DNS 与 SNMP 外，当前协议生成一个 `main` TCP 端点；容器端口使用协议标准端口，默认主机端口使用规则 `defaultPort`。
-- DNS 生成 `dns-tcp` 和 `dns-udp` 两个必需端点，容器端口均为 53，默认主机端口均为 1053。
-- SNMP 生成一个 `main` UDP 端点，容器端口和默认主机端口均为 161。
+- 除 DNS 与 SNMP 外，当前协议生成一个必需的 `main` TCP 端点；固定容器端口使用协议能力目录，默认主机端口使用规则 `defaultPort`。
+- DNS 生成 `dns-tcp` 和 `dns-udp` 两个必需端点，容器端口均为 53，官方基础规则的默认主机端口均为 1053。
+- SNMP 生成一个必需的 `main` UDP 端点，容器端口为 161，默认主机端口由规则指定。
+- HTTP、SMTP、POP3、IMAP、FTP、LDAP、MQTT、Redis、MongoDB 另生成可选 `tls` TCP 端点，`required: false`；容器端口及默认主机端口分别为 443、465、995、993、990、636、8883、6380、27018。
+- MySQL 与 PostgreSQL 的 TLS 在主端口协商，不新增 TLS 端点；RDP 不声明 TLS/NLA 能力。
 
 套件导入端必须将每条规则的端点集合与 common crate 的协议描述逐项比对，包括 ID、transport、容器端口、required 和默认主机端口合法性。端点数量不符、缺失、未知 transport 或无效端口均拒绝整个规则包。
 
 ## 6. 签名
 
-`rules.bin.sig` 是覆盖原始 `rules.bin` 字节的 Ed25519/minisign 分离签名。打包器支持未加密 Ed25519 私钥内存签名和加密 minisign 私钥 CLI 签名。
+`rules.bin.sig` 是覆盖原始 `rules.bin` 字节的 Ed25519/minisign 分离签名。打包器支持未加密 Ed25519 私钥内存签名和加密 minisign 私钥 CLI 签名。未加密密钥加载支持原始 seed、既有文本编码及 PKCS#8 v1/v2 DER/PEM；原始 seed 不通过伪造 PKCS#8 版本包装处理。私钥仅用于打包，不进入规则 YAML、Protobuf 或归档。
 
 套件 API 从内置可信公钥或 `VEYDECK_SIM_RULES_PUBLIC_KEY` 读取公钥并执行真实验签。以下情况必须拒绝导入：
 
@@ -144,7 +147,7 @@ message SimRulePackageProto {
     "version": "0.1.0-alpha.1",
     "rulesetFormatVersion": 1,
     "minVeydeckVersion": "0.1.0-alpha.3",
-    "ruleCount": 46,
+    "ruleCount": 51,
     "generatedAt": "2026-08-11T00:00:00Z",
     "importedAt": "2026-08-11T00:00:00Z"
   }
@@ -164,5 +167,7 @@ message SimRulePackageProto {
 | API/UI、engine 版本 | 各 crate `Cargo.toml`。 |
 
 套件 API 从 Agent Runtime 描述读取 `platformVersion`，使用 SemVer 比较规则包 `min_veydeck_version`。平台版本不足时拒绝导入。
+
+规则包更新后，运行中 workload 仍使用部署时的配置；需要应用新行为时显式下线并重新部署对应实例。
 
 规则包、套件和两个镜像独立演进。规则使用新协议或新行为前，目标套件必须先具备对应 capability，再提供依赖该能力的规则包。
